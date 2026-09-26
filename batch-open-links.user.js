@@ -22,7 +22,7 @@
 // @name:id            Buka tautan secara massal
 //
 // @namespace          snomiao@gmail.com
-// @version            2.4.1
+// @version            2.5.0
 // @author             snomiao@gmail.com
 //
 // @description        Press Shift+Alt+Q to batch open links in the main list on a page. Handy for exploring all search engine results or detail pages in a list page.
@@ -155,13 +155,17 @@ function hotkeys(m) {
  * Opens a list of URLs in batches of 8, with user confirmation for each batch.
  * Waits for the user to return to the current tab before opening the next batch.
  *
- * @param {HTMLAnchorElement[]} links - Links to open.
+ * Links pointing to the same URL are collapsed, so both the confirmation list
+ * and the copied markdown list contain each URL only once.
+ *
+ * @param {HTMLAnchorElement[]} allLinks - Links to open.
  * @returns {Promise<void>}
  */
-async function openLinks(links) {
-  const urlss = Object.values(Object.groupBy(links, (url, i) => String(Math.floor(i / 8))));
+async function openLinks(allLinks) {
+  const links = deduplicateLinksByHref(allLinks);
+  const urlss = Object.values(Object.groupBy(links, (link, i) => String(Math.floor(i / 8))));
   for await (const urls of urlss) {
-    const urlList = urls.join("\n");
+    const urlList = urls.map((link) => link.href).join("\n");
     const confirmMsg = `confirm to open ${urls.length} pages?\n\n${urlList}`;
     if (!confirm(confirmMsg)) {
       if (confirm("Cancelled to open, do u want copy the full list of links (in markdown format)?")) {
@@ -179,10 +183,20 @@ async function openLinks(links) {
       }
       return;
     }
-    urls.toReversed().map(openDeduplicatedUrl);
+    urls.toReversed().map((link) => openDeduplicatedUrl(link.href));
     await sleep(1e3); // 1s cd
     await new Promise((r) => document.addEventListener("visibilitychange", r, { once: true })); // wait for page visible
   }
+}
+/**
+ * Removes links that point to the same URL, keeping the first occurrence of each.
+ *
+ * @param {HTMLAnchorElement[]} links - Links to filter.
+ * @returns {HTMLAnchorElement[]} Links with unique `href` values, in original order.
+ */
+function deduplicateLinksByHref(links) {
+  const seen = new Set();
+  return links.filter((link) => !seen.has(link.href) && (seen.add(link.href), true));
 }
 async function copyText(text) {
   if (navigator.clipboard?.writeText) {
